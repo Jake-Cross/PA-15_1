@@ -1,0 +1,684 @@
+---
+format:
+  html:
+    embed-resources: true
+---
+
+
+
+```{python}
+import numpy as np
+import pandas as pd
+from plotnine import *
+```
+
+```{python}
+#| colab: {base_uri: https://localhost:8080/}
+!pip install ISLP
+```
+
+## Penguins data
+
+
+Recall the Palmer penguins data set.
+
+```{python}
+#| colab: {base_uri: https://localhost:8080/, height: 423}
+df_penguins = pd.read_csv("https://dlsun.github.io/stats112/data/penguins.csv")
+df_penguins
+```
+
+We'll cluster the penguins based on two variables, the bill depth and flipper length. As you go, compare the results to those you already obtained from $k$-means clustering.
+
+```{python}
+#| colab: {base_uri: https://localhost:8080/, height: 497}
+X_train = df_penguins[["bill_depth_mm", "flipper_length_mm"]].dropna()
+(ggplot(X_train, aes(x="bill_depth_mm", y="flipper_length_mm"))
+ + geom_point()
+ + theme_bw())
+```
+
+### Single linkage, not standardized
+
+1\. Use hierarchical clustering with single linkage to create a dendrogram. Do NOT standardize the features first. Plot the dendrogram. What do you think is a reasonable number of clusters based on the dendrogram?
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+from sklearn.cluster import AgglomerativeClustering
+from scipy.cluster.hierarchy import dendrogram, cut_tree
+from ISLP.cluster import compute_linkage
+import matplotlib.pyplot as plt
+
+hc_single = AgglomerativeClustering(
+    distance_threshold=0,
+    n_clusters=None,
+    linkage="single"
+)
+
+hc_single.fit(X_train)
+
+linkage_single = compute_linkage(hc_single)
+
+fig, ax = plt.subplots(figsize=(12, 6))
+
+dendrogram(linkage_single, ax=ax)
+
+ax.set_title("Single Linkage Without Standardization")
+ax.set_xlabel("Observations")
+ax.set_ylabel("Linkage Distance")
+
+plt.show()
+```
+
+I think three clusters would be reasonable based on the dendrogram because there is a noticeable gap in linkage distance between approximately 2.4 and 3.0. However, the third cluster appears to contain only one observation, which may be an outlier rather than a meaningful group of penguins.
+
+2\. Look at the dendrogram and answer the following questions without running any code.
+
+- If you cut the dendrogram so that there are 2 clusters, what will you see? That is, describe how the clusters will behave.
+- What about 3 clusters?
+
+2 clusters: I would expect one large cluster containing almost all of the penguins and one very small cluster containing a single outlier.
+
+3 clusters: I would expect two large, distinct groups of penguins and one small cluster containing the same outlier. Based on the dendrogram, three clusters seem more appropriate because they preserve the two naturally occurring groups rather than combining them into one.
+
+3\. Cut the dendrogram so that there are 2 clusters, color the dendrogram to represent that cut, and plot the resulting cluster assignments in a scatterplot. Is this what you expected from the dendrogram?
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+# Cut the dendrogram into 2 clusters
+clusters_2 = cut_tree(linkage_single, n_clusters=2).T[0]
+
+# Plot the colored dendrogram
+fig, ax = plt.subplots(figsize=(12, 6))
+
+dendrogram(linkage_single, color_threshold=3.4, ax=ax)
+
+ax.axhline(y=3.4, color="red", linestyle="--")
+ax.set_title("Single Linkage: 2 Clusters")
+ax.set_xlabel("Observations")
+ax.set_ylabel("Linkage Distance")
+
+plt.show()
+
+# Add cluster assignments
+df_clusters_2 = X_train.copy()
+df_clusters_2["cluster"] = clusters_2.astype(str)
+
+# Scatterplot
+(ggplot(df_clusters_2, aes(x="bill_depth_mm",
+                           y="flipper_length_mm",
+                           color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Single Linkage: 2 Clusters",
+        x="Bill Depth (mm)",
+        y="Flipper Length (mm)",
+        color="Cluster"))
+```
+
+Yes, this is what I expected based on the dendrogram. The model created one large cluster containing almost all of the penguins and a second cluster containing only one outlier. I do not think two clusters is appropriate in this case because the model combines two visually distinct groups of penguins into one large cluster.
+
+4\. Cut the dendrogram so that there are 3 clusters, color the dendrogram to represent that cut, and plot the resulting cluster assignments in a scatterplot. Is this what you expected from the dendrogram?
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+# Cut the dendrogram into 3 clusters
+clusters_3 = cut_tree(linkage_single, n_clusters=3).T[0]
+
+# Plot the colored dendrogram
+fig, ax = plt.subplots(figsize=(12, 6))
+
+dendrogram(linkage_single, color_threshold=2.7, ax=ax)
+
+ax.axhline(y=2.7, color="red", linestyle="--")
+ax.set_title("Single Linkage: 3 Clusters")
+ax.set_xlabel("Observations")
+ax.set_ylabel("Linkage Distance")
+
+plt.show()
+
+# Add cluster assignments
+df_clusters_3 = X_train.copy()
+df_clusters_3["cluster"] = clusters_3.astype(str)
+
+# Scatterplot
+(ggplot(df_clusters_3, aes(x="bill_depth_mm",
+                           y="flipper_length_mm",
+                           color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Single Linkage: 3 Clusters",
+        x="Bill Depth (mm)",
+        y="Flipper Length (mm)",
+        color="Cluster"))
+```
+
+Yes, this is what I expected based on the dendrogram. Cutting the dendrogram into three clusters separated the penguins into two naturally occurring groups while keeping the outlier in its own cluster. One group consists of penguins with longer flippers and shallower bills, while the other consists of penguins with shorter flippers and deeper bills. I think three clusters is more appropriate than two because it better represents the natural distribution of the data.
+
+### Single linkage, standardized
+
+1\. Use hierarchical clustering with single linkage to create a dendrogram. STANDARDIZE the features first. Plot the dendrogram. What do you think is a reasonable number of clusters based on the dendrogram?
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+from sklearn.preprocessing import StandardScaler
+
+# Standardize the features
+scaler = StandardScaler()
+X_train_std = scaler.fit_transform(X_train)
+
+# Fit hierarchical clustering model
+hc_single_std = AgglomerativeClustering(
+    distance_threshold=0,
+    n_clusters=None,
+    linkage="single"
+)
+
+hc_single_std.fit(X_train_std)
+
+# Create linkage matrix
+linkage_single_std = compute_linkage(hc_single_std)
+
+# Plot dendrogram
+fig, ax = plt.subplots(figsize=(12, 6))
+
+dendrogram(linkage_single_std, ax=ax)
+
+ax.set_title("Single Linkage With Standardization")
+ax.set_xlabel("Observations")
+ax.set_ylabel("Linkage Distance")
+
+plt.show()
+```
+
+I think two clusters would be appropriate based on the dendrogram. There is a noticeable gap in linkage distance between approximately 0.51 and 0.73, suggesting two naturally separated groups. Unlike the model without standardization, the model appears to no longer isolate a single penguin into its own cluster. Standardization seems to have improved the clustering by allowing both features to contribute on a more comparable scale.
+
+2\. Look at the dendrogram and answer the following questions without running any code.
+
+- If you cut the dendrogram so that there are 2 clusters, what will you see? That is, describe how the clusters will behave.
+- What about 3 clusters?
+
+2 clusters: I would expect two large, naturally separated groups of penguins without any individual outliers forming their own clusters.
+
+3 clusters: I would expect two large groups and one much smaller cluster, potentially containing only one or a few observations. Based on the dendrogram, I think two clusters would be more appropriate because the two main groups are already clearly separated after standardization.
+
+3\. Cut the dendrogram so that there are 2 clusters, color the dendrogram to represent that cut, and plot the resulting cluster assignments in a scatterplot. Is this what you expected from the dendrogram?
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+# Cut the dendrogram into 2 clusters
+clusters_std_2 = cut_tree(linkage_single_std, n_clusters=2).T[0]
+
+# Plot the colored dendrogram
+fig, ax = plt.subplots(figsize=(12, 6))
+
+dendrogram(linkage_single_std, color_threshold=0.6, ax=ax)
+
+ax.axhline(y=0.6, color="red", linestyle="--")
+ax.set_title("Standardized Single Linkage: 2 Clusters")
+ax.set_xlabel("Observations")
+ax.set_ylabel("Linkage Distance")
+
+plt.show()
+
+# Add cluster assignments
+df_clusters_std_2 = X_train.copy()
+df_clusters_std_2["cluster"] = clusters_std_2.astype(str)
+
+# Scatterplot
+(ggplot(df_clusters_std_2, aes(x="bill_depth_mm",
+                               y="flipper_length_mm",
+                               color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Standardized Single Linkage: 2 Clusters",
+        x="Bill Depth (mm)",
+        y="Flipper Length (mm)",
+        color="Cluster"))
+```
+
+Yes, this is what I expected based on the dendrogram. The model separated the penguins into two naturally occurring groups based on bill depth and flipper length. Unlike the unstandardized model, no individual penguin was placed in its own cluster. I think the standardized model is more appropriate because both features contribute on a more comparable scale, resulting in more meaningful clusters.
+
+4\. Cut the dendrogram so that there are 3 clusters, color the dendrogram to represent that cut, and plot the resulting cluster assignments in a scatterplot. Is this what you expected from the dendrogram?
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+# Cut the dendrogram into 3 clusters
+clusters_std_3 = cut_tree(linkage_single_std, n_clusters=3).T[0]
+
+# Calculate cut height
+cut_height = (linkage_single_std[-2, 2] + 
+              linkage_single_std[-3, 2]) / 2
+
+# Plot the colored dendrogram
+fig, ax = plt.subplots(figsize=(12, 6))
+
+dendrogram(linkage_single_std, color_threshold=cut_height, ax=ax)
+
+ax.axhline(y=cut_height, color="red", linestyle="--")
+ax.set_title("Standardized Single Linkage: 3 Clusters")
+ax.set_xlabel("Observations")
+ax.set_ylabel("Linkage Distance")
+
+plt.show()
+
+# Add cluster assignments
+df_clusters_std_3 = X_train.copy()
+df_clusters_std_3["cluster"] = clusters_std_3.astype(str)
+
+# Scatterplot
+(ggplot(df_clusters_std_3, aes(x="bill_depth_mm",
+                               y="flipper_length_mm",
+                               color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Standardized Single Linkage: 3 Clusters",
+        x="Bill Depth (mm)",
+        y="Flipper Length (mm)",
+        color="Cluster"))
+```
+
+Yes, this is what I expected based on the dendrogram. Cutting the dendrogram into three clusters resulted in two large groups and a third cluster containing only one observation. I think two clusters is more appropriate for the standardized model because adding a third cluster isolates an individual penguin rather than identifying another meaningful group.
+
+5\. Compare the results for standardized and unstandardized features. How does the choice of whether or not to standardize influence results?
+
+Standardizing the features had a significant impact on the cluster assignments. Without standardization, flipper length had a greater influence on the distance calculations, resulting in one large cluster and one outlier when using two clusters. After standardization, the model produced two naturally separated groups because both bill depth and flipper length contributed on a more comparable scale. I think standardization is more appropriate because it produces more meaningful clusters without allowing one feature to dominate the distance calculations.
+
+### Complete linkage, standardized
+
+1\. Use hierarchical clustering with complete linkage to create a dendrogram. STANDARDIZE the features first. Plot the dendrogram. What do you think is a reasonable number of clusters based on the dendrogram?
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+# Fit complete linkage model
+hc_complete_std = AgglomerativeClustering(
+    distance_threshold=0,
+    n_clusters=None,
+    linkage="complete"
+)
+
+hc_complete_std.fit(X_train_std)
+
+# Create linkage matrix
+linkage_complete_std = compute_linkage(hc_complete_std)
+
+# Plot dendrogram
+fig, ax = plt.subplots(figsize=(12, 6))
+
+dendrogram(linkage_complete_std, ax=ax)
+
+ax.set_title("Complete Linkage With Standardization")
+ax.set_xlabel("Observations")
+ax.set_ylabel("Linkage Distance")
+
+plt.show()
+```
+
+I think two or three clusters would be reasonable based on the dendrogram. However, I would lean toward two clusters because there is a larger gap in linkage distance between approximately 3.3 and 4.5. Three clusters could also be appropriate because complete linkage appears to produce three relatively balanced groups rather than isolating individual observations, as we saw with single linkage.
+
+2\. Look at the dendrogram and answer the following questions without running any code.
+
+- If you cut the dendrogram so that there are 2 clusters, what will you see? That is, describe how the clusters will behave.
+- What about 3 clusters?
+
+2 clusters: I would expect two large groups of penguins, with one cluster containing more observations than the other. Neither cluster appears to contain an isolated outlier.
+
+3 clusters: I would expect the larger cluster to split into two smaller groups, resulting in three relatively balanced clusters. Unlike single linkage, complete linkage appears to create three meaningful groups rather than placing an individual penguin in its own cluster.
+
+3\. Cut the dendrogram so that there are 2 clusters, color the dendrogram to represent that cut, and plot the resulting cluster assignments in a scatterplot. Is this what you expected from the dendrogram?
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+# Cut the dendrogram into 2 clusters
+clusters_complete_2 = cut_tree(
+    linkage_complete_std, n_clusters=2
+).T[0]
+
+# Plot the colored dendrogram
+fig, ax = plt.subplots(figsize=(12, 6))
+
+dendrogram(linkage_complete_std, color_threshold=3.8, ax=ax)
+
+ax.axhline(y=3.8, color="red", linestyle="--")
+ax.set_title("Standardized Complete Linkage: 2 Clusters")
+ax.set_xlabel("Observations")
+ax.set_ylabel("Linkage Distance")
+
+plt.show()
+
+# Add cluster assignments
+df_clusters_complete_2 = X_train.copy()
+df_clusters_complete_2["cluster"] = clusters_complete_2.astype(str)
+
+# Scatterplot
+(ggplot(df_clusters_complete_2, aes(x="bill_depth_mm",
+                                    y="flipper_length_mm",
+                                    color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Standardized Complete Linkage: 2 Clusters",
+        x="Bill Depth (mm)",
+        y="Flipper Length (mm)",
+        color="Cluster"))
+```
+
+Yes, this is what I expected based on the dendrogram. The model created two naturally separated clusters, with one group consisting of penguins with longer flippers and shallower bills and the other consisting of penguins with shorter flippers and deeper bills. Neither cluster contains an isolated outlier, and the results are very similar to those of the standardized single linkage model.
+
+4\. Cut the dendrogram so that there are 3 clusters, color the dendrogram to represent that cut, and plot the resulting cluster assignments in a scatterplot. Is this what you expected from the dendrogram?
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+# Cut the dendrogram into 3 clusters
+clusters_complete_3 = cut_tree(
+    linkage_complete_std, n_clusters=3
+).T[0]
+
+# Plot the colored dendrogram
+fig, ax = plt.subplots(figsize=(12, 6))
+
+dendrogram(linkage_complete_std, color_threshold=3.0, ax=ax)
+
+ax.axhline(y=3.0, color="red", linestyle="--")
+ax.set_title("Standardized Complete Linkage: 3 Clusters")
+ax.set_xlabel("Observations")
+ax.set_ylabel("Linkage Distance")
+
+plt.show()
+
+# Add cluster assignments
+df_clusters_complete_3 = X_train.copy()
+df_clusters_complete_3["cluster"] = clusters_complete_3.astype(str)
+
+# Scatterplot
+(ggplot(df_clusters_complete_3, aes(x="bill_depth_mm",
+                                    y="flipper_length_mm",
+                                    color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Standardized Complete Linkage: 3 Clusters",
+        x="Bill Depth (mm)",
+        y="Flipper Length (mm)",
+        color="Cluster"))
+```
+
+Yes, this is what I expected based on the dendrogram. The larger cluster from the two-cluster model was separated into two smaller groups, resulting in three relatively balanced clusters. Unlike single linkage, complete linkage did not isolate any individual penguins into their own cluster. However, I still think two clusters may be more appropriate because the red and green clusters are not as naturally separated as the blue cluster is from the other two.
+
+5\. Compare the results for complete and single linkage (standardized). How does the choice of linkage influence results?
+
+When using two clusters, single and complete linkage produced nearly identical results, separating the penguins into two naturally occurring groups. However, when using three clusters, single linkage isolated an individual penguin, while complete linkage produced three relatively balanced clusters. This is because single linkage uses the minimum distance between observations, while complete linkage uses the maximum distance. Complete linkage tends to create more compact clusters, while single linkage is more susceptible to the chaining effect and isolating outliers.
+
+## "Two Moons" data set
+
+The code below reads in the "two moons" dataset, a synthetic dataset that is used to evaluate clustering algorithms. What should be the two clusters be _intuitively_?
+
+Note: the features are on similar scales, so you don't have to standardize the features first; this is more of a conceptual exercise. But you still might want to try with and without standardizing to see if the results change.
+
+```{python}
+#| colab: {base_uri: https://localhost:8080/, height: 497}
+# TYPE YOUR CODE HERE
+moons = pd.read_csv("https://dlsun.github.io/pods/data/two_moons.csv")
+(ggplot(moons, aes(x="x1", y="x2"))
+ + geom_point()
+ + theme_bw())
+```
+
+1\. What do you think hierarchical clustering with single linkage will return as the clusters? Once you have a hypothesis, test it out by fitting the model to this dataset and plotting the resulting clusters.
+
+I expect single linkage to successfully identify the two moon shapes because it uses the minimum distance between observations in different clusters. This allows the model to connect nearby observations along each crescent rather than trying to create circular clusters.
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+X_moons = moons[["x1", "x2"]]
+
+# Fit single linkage model
+hc_moons_single = AgglomerativeClustering(
+    n_clusters=2,
+    linkage="single"
+)
+
+hc_moons_single.fit(X_moons)
+
+# Add cluster assignments
+df_moons_single = X_moons.copy()
+df_moons_single["cluster"] = hc_moons_single.labels_.astype(str)
+
+# Scatterplot
+(ggplot(df_moons_single, aes(x="x1",
+                            y="x2",
+                            color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Two Moons: Single Linkage",
+        color="Cluster"))
+```
+
+2\. What do you think hierarchical clustering with complete linkage will return as the clusters? Once you have a hypothesis, test it out by fitting the model to this dataset and plotting the resulting clusters.
+
+I expect complete linkage to struggle with separating the two moon shapes because it uses the maximum distance between observations in different clusters. Similar to K-means, I expect complete linkage to create more compact clusters rather than following the curved shape of each moon.
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+# Fit complete linkage model
+hc_moons_complete = AgglomerativeClustering(
+    n_clusters=2,
+    linkage="complete"
+)
+
+hc_moons_complete.fit(X_moons)
+
+# Add cluster assignments
+df_moons_complete = X_moons.copy()
+df_moons_complete["cluster"] = hc_moons_complete.labels_.astype(str)
+
+# Scatterplot
+(ggplot(df_moons_complete, aes(x="x1",
+                              y="x2",
+                              color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Two Moons: Complete Linkage",
+        color="Cluster"))
+```
+
+## "Satellite" data set
+
+The code below reads in the "satellite" dataset, a synthetic dataset that is used to evaluate clustering algorithms. What should the two clusters be _intuitively_?
+
+Note: the features are on similar scales, so you don't have to standardize the features first; this is more of a conceptual exercise. But you still might want to try with and without standardizing to see if the results change.
+
+```{python}
+#| colab: {base_uri: https://localhost:8080/, height: 497}
+# TYPE YOUR CODE HERE
+satellite = pd.read_csv("https://dlsun.github.io/pods/data/satellite.csv")
+(ggplot(satellite, aes(x="x1", y="x2"))
+ + geom_point()
+ + theme_bw())
+```
+
+1\. What do you think hierarchical clustering with single linkage will return as the clusters? Once you have a hypothesis, test it out by fitting the model to this dataset and plotting the resulting clusters.
+
+I expect single linkage to do a better job than K-means at identifying the two natural clusters. Since single linkage uses the minimum distance between observations, it may be able to separate the large, spread-out group from the small, concentrated group in the upper-right corner. However, the chaining effect could still cause problems.
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+X_satellite = satellite[["x1", "x2"]]
+
+# Fit single linkage model
+hc_satellite_single = AgglomerativeClustering(
+    n_clusters=2,
+    linkage="single"
+)
+
+hc_satellite_single.fit(X_satellite)
+
+# Add cluster assignments
+df_satellite_single = X_satellite.copy()
+df_satellite_single["cluster"] = hc_satellite_single.labels_.astype(str)
+
+# Scatterplot
+(ggplot(df_satellite_single, aes(x="x1",
+                                y="x2",
+                                color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Satellite Data: Single Linkage",
+        color="Cluster"))
+```
+
+2\. What do you think hierarchical clustering with complete linkage will return as the clusters? Once you have a hypothesis, test it out by fitting the model to this dataset and plotting the resulting clusters.
+
+I expect complete linkage to struggle with separating the two natural groups because it uses the maximum distance between observations in different clusters. Since the larger group is much more spread out, I expect some of its observations to be grouped with the smaller, more concentrated cluster.
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+# Fit complete linkage model
+hc_satellite_complete = AgglomerativeClustering(
+    n_clusters=2,
+    linkage="complete"
+)
+
+hc_satellite_complete.fit(X_satellite)
+
+# Add cluster assignments
+df_satellite_complete = X_satellite.copy()
+df_satellite_complete["cluster"] = hc_satellite_complete.labels_.astype(str)
+
+# Scatterplot
+(ggplot(df_satellite_complete, aes(x="x1",
+                                  y="x2",
+                                  color="cluster"))
+ + geom_point()
+ + theme_bw()
+ + labs(title="Satellite Data: Complete Linkage",
+        color="Cluster"))
+```
+
+## Ames Housing Data
+
+Use clustering to cluster the Ames housing data. You should try both $k$-means and hierarchical clustering. You are free to choose the number of clusters, but try at least two different values. You are also free to choose the features to include, but be sure to include both categorical and quantitative features. See the [data documentation](https://jse.amstat.org/v19n3/decock/DataDocumentation.txt) for all the variables that are available in the data set. For hierarchical clustering, try at least two different linkages
+
+Summarize the results to create "profiles" of the houses in each cluster. Can you come up with an "interpretation" of each cluster based on the houses in it?
+
+Note: previously we tried to predict price, so price was our target $y$. Now we're just trying to group "similar" observations together, so you might want to include price among the features $X$.
+
+```{python}
+#| colab: {base_uri: https://localhost:8080/, height: 461}
+df_ames = pd.read_csv("https://raw.githubusercontent.com/kevindavisross/data301/main/data/AmesHousing.txt", sep="\t")
+
+df_ames
+```
+
+```{python}
+# ENTER YOUR CODE HERE. ADD AS MANY CELLS AS NEEDED
+
+from sklearn.cluster import KMeans
+
+# Select features and remove missing values
+X_ames = df_ames[[
+    "SalePrice", "Gr Liv Area", "Year Built", "House Style"
+]].dropna()
+
+# Encode categorical features
+X_ames_encoded = pd.get_dummies(
+    X_ames, columns=["House Style"], dtype=int
+)
+
+# Standardize quantitative features
+quantitative = ["SalePrice", "Gr Liv Area", "Year Built"]
+
+scaler_ames = StandardScaler()
+
+X_ames_encoded[quantitative] = scaler_ames.fit_transform(
+    X_ames_encoded[quantitative]
+)
+
+X_ames_encoded.head()
+```
+
+```{python}
+df_ames_clusters = X_ames.copy()
+
+for k in [2, 3]:
+
+    # K-means
+    km = KMeans(n_clusters=k, random_state=42)
+    km.fit(X_ames_encoded)
+
+    df_ames_clusters[f"kmeans_{k}"] = km.labels_.astype(str)
+
+    # Single linkage
+    hc_single_ames = AgglomerativeClustering(
+        n_clusters=k, linkage="single"
+    )
+    hc_single_ames.fit(X_ames_encoded)
+
+    df_ames_clusters[f"single_{k}"] = hc_single_ames.labels_.astype(str)
+
+    # Complete linkage
+    hc_complete_ames = AgglomerativeClustering(
+        n_clusters=k, linkage="complete"
+    )
+    hc_complete_ames.fit(X_ames_encoded)
+
+    df_ames_clusters[f"complete_{k}"] = hc_complete_ames.labels_.astype(str)
+```
+
+```{python}
+for model in ["kmeans_2", "kmeans_3",
+              "single_2", "single_3",
+              "complete_2", "complete_3"]:
+
+    print(model)
+
+    display(df_ames_clusters.groupby(model).agg(
+        houses=("SalePrice", "size"),
+        average_price=("SalePrice", "mean"),
+        average_living_area=("Gr Liv Area", "mean"),
+        average_year_built=("Year Built", "mean"),
+        most_common_style=("House Style", lambda x: x.mode().iloc[0])
+    ).round(2))
+```
+
+```{python}
+for model in ["kmeans_2", "kmeans_3",
+              "single_2", "single_3",
+              "complete_2", "complete_3"]:
+
+    display(
+        ggplot(df_ames_clusters, aes(
+            x="Gr Liv Area",
+            y="SalePrice",
+            color=model
+        ))
+        + geom_point(alpha=0.6)
+        + theme_bw()
+        + labs(
+            title=f"Ames Housing: {model}",
+            x="Living Area (Square Feet)",
+            y="Sale Price",
+            color="Cluster"
+        )
+    )
+```
+
+I tested K-means, hierarchical clustering with single linkage, and hierarchical clustering with complete linkage using both two and three clusters. I think K-means with three clusters produced the most meaningful results.
+- Cluster 0: Larger, newer, and more expensive homes with an average sale price of approximately $274,042. The most common housing style was two-story.
+- Cluster 1: Smaller, moderately priced homes with an average sale price of approximately $152,340 and an average year built of 1977. The most common housing style was one-story.
+- Cluster 2: Older, more affordable homes with an average sale price of approximately $123,861 and an average year built of 1926. Interestingly, these homes were slightly larger on average than those in Cluster 1 despite being less expensive.
+Single linkage was not as appropriate because it placed almost all the houses into one cluster and isolated a few outliers. Complete linkage performed better but still created relatively uneven clusters. I prefer K-means with three clusters because it provides more interpretable housing profiles and captures meaningful differences in price, size, age, and housing style.
+
+Our model preference is based on interpretability and cluster sizes rather than a formal evaluation metric.
+
